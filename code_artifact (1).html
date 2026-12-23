@@ -1,0 +1,1130 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>محاكي المحركات التفاعلي 3D</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;900&display=swap" rel="stylesheet" />
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: 'Cairo', system-ui, -apple-system, sans-serif;
+      background: radial-gradient(circle at 50% 35%, #111827 0%, #05070c 72%);
+      color: #f1f5f9;
+      margin: 0;
+      overflow-x: hidden;
+    }
+    .glass {
+      background: rgba(15, 23, 42, 0.72);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(148, 163, 184, 0.16);
+      box-shadow: 0 18px 40px -18px rgba(0, 0, 0, 0.85);
+    }
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      height: 8px;
+      border-radius: 999px;
+      background: #1e293b;
+      outline: none;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: #ef4444;
+      border: 3px solid #fee2e2;
+      box-shadow: 0 0 12px rgba(239, 68, 68, 0.75);
+      cursor: pointer;
+    }
+    .vol-slider::-webkit-slider-thumb {
+      background: #3b82f6 !important;
+      border-color: #dbeafe !important;
+      box-shadow: 0 0 12px rgba(59, 130, 246, 0.75) !important;
+    }
+    .pedal-btn.active,
+    .pedal-btn:active {
+      transform: translateY(2px) scale(0.98);
+      background: linear-gradient(135deg, #dc2626, #991b1b);
+      box-shadow: 0 0 28px rgba(239, 68, 68, 0.7);
+    }
+    .redline-pulse {
+      animation: redPulse 0.22s infinite alternate;
+    }
+    @keyframes redPulse {
+      from { text-shadow: 0 0 8px rgba(239, 68, 68, 0.35); color: #fca5a5; }
+      to   { text-shadow: 0 0 22px rgba(239, 68, 68, 1); color: #ef4444; }
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+  </style>
+</head>
+<body class="h-screen w-screen flex flex-col justify-between overflow-hidden select-none">
+
+  <!-- Top Minimal Bar: Title + Engine Selectors + RPM -->
+  <header class="w-full px-3 sm:px-6 pt-3 pb-2 z-10">
+    <div class="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-2 glass rounded-2xl px-4 py-2.5">
+      <!-- Title & Badge -->
+      <div class="flex items-center gap-3">
+        <div id="engineBadge" class="px-3 py-1 rounded-xl bg-red-600/90 text-white font-black text-base shadow-lg shadow-red-600/30">
+          V8
+        </div>
+        <div>
+          <h1 class="text-sm sm:text-base font-black text-white leading-tight">محاكي المحرك 3D</h1>
+          <div class="flex items-center gap-1.5 text-[11px] text-slate-400">
+            <span id="statusDot" class="w-2 h-2 rounded-full bg-slate-500"></span>
+            <span id="statusText">متوقف</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Simple Inline Selectors -->
+      <div class="flex flex-wrap items-center gap-2 sm:gap-4">
+        <!-- Cylinders -->
+        <div class="flex items-center gap-1 bg-slate-900/80 p-1 rounded-xl border border-slate-800" id="cylGroup">
+          <span class="text-[11px] font-bold text-slate-400 px-1.5" id="countLabel">سلندر</span>
+          <button data-cyl="1"  class="cyl-btn px-2 py-1 rounded-lg text-xs font-bold transition-all">1</button>
+          <button data-cyl="2"  class="cyl-btn px-2 py-1 rounded-lg text-xs font-bold transition-all">2</button>
+          <button data-cyl="4"  class="cyl-btn px-2 py-1 rounded-lg text-xs font-bold transition-all">4</button>
+          <button data-cyl="6"  class="cyl-btn px-2 py-1 rounded-lg text-xs font-bold transition-all">6</button>
+          <button data-cyl="8"  class="cyl-btn px-2 py-1 rounded-lg text-xs font-bold transition-all">8</button>
+          <button data-cyl="12" class="cyl-btn px-2 py-1 rounded-lg text-xs font-bold transition-all">12</button>
+          <button data-cyl="16" class="cyl-btn px-2 py-1 rounded-lg text-xs font-bold transition-all">16</button>
+        </div>
+
+        <!-- Layouts -->
+        <div class="flex items-center gap-1 bg-slate-900/80 p-1 rounded-xl border border-slate-800" id="layoutGroup">
+          <span class="text-[11px] font-bold text-slate-400 px-1.5">نوع</span>
+          <button data-layout="I" class="layout-btn px-2.5 py-1 rounded-lg text-xs font-bold transition-all">I</button>
+          <button data-layout="V" class="layout-btn px-2.5 py-1 rounded-lg text-xs font-bold transition-all">V</button>
+          <button data-layout="E" class="layout-btn px-2.5 py-1 rounded-lg text-xs font-bold transition-all">E</button>
+          <button data-layout="W" class="layout-btn px-2.5 py-1 rounded-lg text-xs font-bold transition-all">W</button>
+          <button data-layout="R" class="layout-btn px-2.5 py-1 rounded-lg text-xs font-bold transition-all">روتاري</button>
+        </div>
+      </div>
+
+      <!-- Compact RPM Readout -->
+      <div class="flex items-baseline gap-1.5 min-w-[100px] justify-end">
+        <span id="rpmReadout" class="text-xl sm:text-2xl font-black text-white tabular-nums">0</span>
+        <span class="text-[11px] font-bold text-slate-400">RPM</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- Center Stage: Full 3D Elevated Side-Top Engine Canvas -->
+  <main class="relative flex-1 w-full flex items-center justify-center overflow-hidden">
+    <canvas id="engine3d"></canvas>
+
+    <!-- Subtle Floating RPM Progress Bar near bottom of canvas -->
+    <div class="pointer-events-none absolute bottom-2 left-1/2 -translate-x-1/2 w-[min(460px,88vw)] flex flex-col gap-1">
+      <div class="w-full h-2 rounded-full bg-slate-900/90 border border-slate-800 overflow-hidden">
+        <div id="rpmBar" class="h-full w-0 bg-gradient-to-l from-red-500 via-amber-400 to-blue-500 transition-[width] duration-75"></div>
+      </div>
+      <div class="flex justify-between text-[10px] font-bold text-slate-500 px-0.5">
+        <span>0</span>
+        <span id="firingOrderLbl" class="font-mono text-slate-400">1-8-4-3-6-5-7-2</span>
+        <span id="redlineLbl" class="text-red-400">7500</span>
+      </div>
+    </div>
+  </main>
+
+  <!-- Bottom Simple Control Bar -->
+  <footer class="w-full px-3 sm:px-6 pb-3 pt-1 z-10">
+    <div class="max-w-4xl mx-auto glass rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3 sm:gap-5">
+
+      <!-- Ignition Toggle -->
+      <button id="ignitionBtn" class="px-5 py-3 rounded-xl font-black text-sm sm:text-base transition-all flex items-center gap-2 bg-gradient-to-r from-emerald-600 to-teal-500 hover:from-emerald-500 hover:to-teal-400 text-white shadow-lg shadow-emerald-600/30 active:scale-95">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.3" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M5.636 5.636a9 9 0 1012.728 0M12 3v9"/>
+        </svg>
+        <span id="ignitionLabel">تشغيل</span>
+      </button>
+
+      <!-- Throttle Slider -->
+      <div class="flex-1 min-w-[130px] flex flex-col gap-1">
+        <div class="flex justify-between text-xs font-bold">
+          <span class="text-slate-300">البنزين</span>
+          <span id="throttleValue" class="text-red-400 tabular-nums">0%</span>
+        </div>
+        <input id="throttleSlider" type="range" min="0" max="100" value="0" class="w-full" />
+      </div>
+
+      <!-- Volume Slider -->
+      <div class="flex-1 min-w-[110px] max-w-[180px] flex flex-col gap-1">
+        <div class="flex justify-between text-xs font-bold">
+          <span class="text-slate-300">الصوت</span>
+          <span id="volumeValue" class="text-blue-400 tabular-nums">70%</span>
+        </div>
+        <input id="volumeSlider" type="range" min="0" max="100" value="70" class="w-full vol-slider" />
+      </div>
+
+      <!-- Big Gas Pedal Button -->
+      <button id="gasPedalBtn" class="pedal-btn px-7 py-3 rounded-xl font-black text-base text-white bg-gradient-to-br from-red-600 via-red-700 to-orange-700 border border-red-400/50 shadow-lg shadow-red-900/40 transition-all cursor-pointer flex items-center gap-2">
+        <span>دعس بنزين</span>
+        <span class="hidden sm:inline text-[11px] font-semibold text-red-200">(Space)</span>
+      </button>
+
+    </div>
+  </footer>
+
+  <script>
+    // =========================================================================
+    // Engine State & Specs
+    // =========================================================================
+    const state = {
+      running: false,
+      cylinders: 8,
+      rotors: 2,        // 1, 2, 3, 4 for Rotary (R)
+      layout: 'V',      // 'I', 'V', 'E', 'W', 'R'
+      rpm: 0,
+      targetRpm: 0,
+      idleRpm: 800,
+      redline: 7500,
+      maxRpm: 8500,
+      throttle: 0,
+      pedalDown: false,
+      volume: 0.70,
+      crankAngle: 0,
+      prevRpm: 0,
+      popCooldown: 0,
+      lastTime: performance.now()
+    };
+
+    const ENGINE_PROFILES = {
+      1:  { redline: 6800, maxRpm: 7800, idle: 1050, order: '1',                                            pitch: 0.78 },
+      2:  { redline: 7000, maxRpm: 8000, idle: 960,  order: '1-2',                                          pitch: 0.88 },
+      4:  { redline: 7200, maxRpm: 8200, idle: 900,  order: '1-3-4-2',                                      pitch: 1.00 },
+      6:  { redline: 7600, maxRpm: 8600, idle: 820,  order: '1-5-3-6-2-4',                                  pitch: 1.16 },
+      8:  { redline: 7800, maxRpm: 8800, idle: 760,  order: '1-8-4-3-6-5-7-2',                              pitch: 0.92 },
+      12: { redline: 9000, maxRpm: 9800, idle: 920,  order: '1-7-5-11-3-9-6-12-2-8-4-10',                   pitch: 1.32 },
+      16: { redline: 9200, maxRpm: 10200, idle: 980, order: '1-12-8-11-7-14-5-16-4-15-2-13-6-10-3-9',      pitch: 1.46 }
+    };
+
+    const ROTOR_PROFILES = {
+      1: { redline: 8500, maxRpm: 9500, idle: 1050, order: 'R1',          pitch: 1.25 },
+      2: { redline: 9000, maxRpm: 10000, idle: 980, order: 'R1-R2',       pitch: 1.42 },
+      3: { redline: 9200, maxRpm: 10200, idle: 950, order: 'R1-R2-R3',    pitch: 1.56 },
+      4: { redline: 9500, maxRpm: 10600, idle: 920, order: 'R1-R2-R3-R4', pitch: 1.70 }
+    };
+
+    const LAYOUT_PROFILES = {
+      I: { rumble: 1.00, rasp: 0.28 },
+      V: { rumble: 0.86, rasp: 0.62 },
+      E: { rumble: 0.82, rasp: 0.46 },
+      W: { rumble: 1.08, rasp: 0.78 },
+      R: { rumble: 0.62, rasp: 0.95 }
+    };
+
+    // =========================================================================
+    // DOM References
+    // =========================================================================
+    const canvas         = document.getElementById('engine3d');
+    const ctx            = canvas.getContext('2d');
+    const countLabel     = document.getElementById('countLabel');
+    const ignitionBtn    = document.getElementById('ignitionBtn');
+    // Web Audio API Synthesizer (Harmonics + Sub + Crackle/Pop + Rotary Whine)
+    // =========================================================================
+    let audioCtx = null, masterGain = null, oscMain = null, oscSub = null,
+        oscHarm = null, oscRotary = null, rotaryGain = null, lfo = null,
+        filter = null, noiseGain = null, popGain = null, popFilter = null;
+
+    function initAudio() {
+      try {
+        if (!audioCtx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          audioCtx = new AC();
+
+          masterGain = audioCtx.createGain();
+          masterGain.gain.value = 0;
+
+          filter = audioCtx.createBiquadFilter();
+          filter.type = 'lowpass';
+          filter.frequency.value = 320;
+          filter.Q.value = 2.8;
+
+          oscMain = audioCtx.createOscillator();
+          oscMain.type = 'sawtooth';
+          oscMain.frequency.value = 42;
+
+          oscSub = audioCtx.createOscillator();
+          oscSub.type = 'triangle';
+          oscSub.frequency.value = 21;
+
+          oscHarm = audioCtx.createOscillator();
+          oscHarm.type = 'square';
+          oscHarm.frequency.value = 84;
+          const harmGain = audioCtx.createGain();
+          harmGain.gain.value = 0.14;
+
+          // Rotary turbine / apex-seal whine
+          oscRotary = audioCtx.createOscillator();
+          oscRotary.type = 'sine';
+          oscRotary.frequency.value = 260;
+          rotaryGain = audioCtx.createGain();
+          rotaryGain.gain.value = 0;
+
+          lfo = audioCtx.createOscillator();
+          lfo.type = 'sine';
+          lfo.frequency.value = 18;
+          const lfoGain = audioCtx.createGain();
+          lfoGain.gain.value = 16;
+          lfo.connect(lfoGain);
+          lfoGain.connect(filter.frequency);
+
+          // Exhaust air noise + crackle/pop bus
+          const bufLen = audioCtx.sampleRate * 2;
+          const buf = audioCtx.createBuffer(1, bufLen, audioCtx.sampleRate);
+          const data = buf.getChannelData(0);
+          for (let i = 0; i < bufLen; i++) data[i] = Math.random() * 2 - 1;
+          const noise = audioCtx.createBufferSource();
+          noise.buffer = buf;
+          noise.loop = true;
+          noiseGain = audioCtx.createGain();
+          noiseGain.gain.value = 0.03;
+
+          const popNoise = audioCtx.createBufferSource();
+          popNoise.buffer = buf;
+          popNoise.loop = true;
+          popFilter = audioCtx.createBiquadFilter();
+          popFilter.type = 'bandpass';
+          popFilter.frequency.value = 1100;
+          popFilter.Q.value = 1.6;
+          popGain = audioCtx.createGain();
+          popGain.gain.value = 0;
+
+          oscMain.connect(filter);
+          oscSub.connect(filter);
+          oscHarm.connect(harmGain);
+          harmGain.connect(filter);
+          oscRotary.connect(rotaryGain);
+          rotaryGain.connect(masterGain);
+
+          noise.connect(noiseGain);
+          noiseGain.connect(filter);
+
+          popNoise.connect(popFilter);
+          popFilter.connect(popGain);
+          popGain.connect(masterGain);
+
+          filter.connect(masterGain);
+          masterGain.connect(audioCtx.destination);
+
+          oscMain.start();
+          oscSub.start();
+          oscHarm.start();
+          oscRotary.start();
+          lfo.start();
+          noise.start();
+          popNoise.start();
+        }
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+      } catch (e) {
+        console.error('Audio init error:', e);
+      }
+    }
+
+    function triggerExhaustPop(intensity = 0.35) {
+      if (!audioCtx || !popGain || !popFilter || state.volume <= 0.01) return;
+      const now = audioCtx.currentTime;
+      popFilter.frequency.setValueAtTime(750 + Math.random() * 1400, now);
+      popGain.gain.cancelScheduledValues(now);
+      popGain.gain.setValueAtTime(state.volume * intensity, now);
+      popGain.gain.exponentialRampToValueAtTime(0.001, now + 0.085);
+    }
+
+    function updateAudio(firingHz, activeThrottle, dt) {
+      if (!audioCtx || !masterGain) return;
+      const now = audioCtx.currentTime;
+      if (!state.running && state.rpm < 120) {
+        masterGain.gain.setTargetAtTime(0, now, 0.08);
+        rotaryGain.gain.setTargetAtTime(0, now, 0.05);
+        return;
+      }
+
+      const isRotary = state.layout === 'R';
+      const lp = LAYOUT_PROFILES[state.layout];
+      const ep = isRotary ? ROTOR_PROFILES[state.rotors] : ENGINE_PROFILES[state.cylinders];
+      const ratio = Math.min(1, state.rpm / state.maxRpm);
+      const base = Math.max(20, firingHz * lp.rumble * (isRotary ? 0.34 : 0.54));
+
+      oscMain.frequency.setTargetAtTime(base * ep.pitch, now, 0.03);
+      oscSub.frequency.setTargetAtTime(base * 0.5, now, 0.03);
+      oscHarm.frequency.setTargetAtTime(base * (1.5 + lp.rasp * 0.65), now, 0.03);
+      lfo.frequency.setTargetAtTime(Math.max(7, firingHz * 0.38), now, 0.04);
+
+      if (isRotary) {
+        const whineFreq = 160 + ratio * 1450 + activeThrottle * 320;
+        oscRotary.frequency.setTargetAtTime(whineFreq, now, 0.03);
+        rotaryGain.gain.setTargetAtTime(state.volume * (0.04 + ratio * 0.14), now, 0.05);
+      } else {
+        rotaryGain.gain.setTargetAtTime(0, now, 0.05);
+      }
+
+      filter.frequency.setTargetAtTime(
+        (isRotary ? 340 : 185) + ratio * (isRotary ? 2400 : 1650) + activeThrottle * 780,
+        now,
+        0.04
+      );
+      noiseGain.gain.setTargetAtTime(0.02 + activeThrottle * 0.09 + ratio * 0.07, now, 0.05);
+
+      // Exhaust crackle & pop on rev drop from high RPM
+      const rpmDrop = (state.prevRpm - state.rpm) / Math.max(0.001, dt);
+      state.popCooldown = Math.max(0, state.popCooldown - dt);
+      if (state.running && activeThrottle < 0.12 && state.rpm > 2600 && rpmDrop > 700 && state.popCooldown <= 0) {
+        triggerExhaustPop(state.layout === 'R' ? 0.45 : 0.28);
+        state.popCooldown = 0.09 + Math.random() * 0.14;
+      }
+
+      const vol = state.volume * (0.16 + ratio * 0.24 + activeThrottle * 0.14);
+      masterGain.gain.setTargetAtTime(vol, now, 0.05);
+    }
+
+    // =========================================================================
+    // UI Controls
+    // =========================================================================
+    function applyConfig() {
+      const isRotary = state.layout === 'R';
+      const ep = isRotary ? ROTOR_PROFILES[state.rotors] : ENGINE_PROFILES[state.cylinders];
+      state.idleRpm = ep.idle;
+      state.redline = ep.redline;
+      state.maxRpm  = ep.maxRpm;
+
+      countLabel.textContent = isRotary ? 'دوار' : 'سلندر';
+      engineBadge.textContent = isRotary ? `WANKEL ${state.rotors}R` : `${state.layout}${state.cylinders}`;
+      firingOrderLbl.textContent = ep.order;
+      redlineLbl.textContent     = state.redline;
+
+      const validCounts = isRotary ? [1, 2, 3, 4] : [1, 2, 4, 6, 8, 12, 16];
+      const activeCount = isRotary ? state.rotors : state.cylinders;
+
+      document.querySelectorAll('.cyl-btn').forEach(b => {
+        const val = Number(b.dataset.cyl);
+        const supported = validCounts.includes(val);
+        const active = supported && val === activeCount;
+        b.disabled = !supported;
+        b.className = `cyl-btn px-2 py-1 rounded-lg text-xs font-bold transition-all ${
+          !supported
+            ? 'text-slate-600/50 cursor-not-allowed'
+            : active
+              ? 'bg-red-600 text-white shadow-md shadow-red-600/30'
+              : 'text-slate-300 hover:bg-slate-800'
+        }`;
+      });
+
+      document.querySelectorAll('.layout-btn').forEach(b => {
+        const active = b.dataset.layout === state.layout;
+        b.className = `layout-btn px-2.5 py-1 rounded-lg text-xs font-bold transition-all ${
+          active ? 'bg-red-600 text-white shadow-md shadow-red-600/30' : 'text-slate-300 hover:bg-slate-800'
+        }`;
+      });
+    }
+
+    function toggleIgnition() {
+      initAudio();
+      state.running = !state.running;
+      if (state.running) {
+        ignitionLabel.textContent = 'إيقاف';
+        ignitionBtn.className = 'px-5 py-3 rounded-xl font-black text-sm sm:text-base transition-all flex items-center gap-2 bg-gradient-to-r from-red-600 to-rose-500 hover:from-red-500 hover:to-rose-400 text-white shadow-lg shadow-red-600/30 active:scale-95';
+        statusDot.className = 'w-2 h-2 rounded-full bg-emerald-400 shadow-sm shadow-emerald-400';
+        statusText.textContent = 'يعمل';
+        state.rpm = Math.max(state.rpm, state.idleRpm * 0.72);
+      } else {
+        ignitionLabel.textContent = 'تشغيل';
+        ignitionBtn.className = 'px-5 py-3 rounded-xl font-black text-sm sm:text-base transition-all flex items-center gap-2 bg-gradient-to-r from-emerald-600 to-teal-500 hover:from-emerald-500 hover:to-teal-400 text-white shadow-lg shadow-emerald-600/30 active:scale-95';
+        statusDot.className = 'w-2 h-2 rounded-full bg-slate-500';
+        statusText.textContent = 'متوقف';
+      }
+    }
+
+    ignitionBtn.addEventListener('click', toggleIgnition);
+
+    document.querySelectorAll('.cyl-btn').forEach(b => {
+      b.addEventListener('click', () => {
+        const val = Number(b.dataset.cyl);
+        if (state.layout === 'R') {
+          if ([1, 2, 3, 4].includes(val)) state.rotors = val;
+        } else {
+          state.cylinders = val;
+        }
+        applyConfig();
+      });
+    });
+    document.querySelectorAll('.layout-btn').forEach(b => {
+      b.addEventListener('click', () => {
+        state.layout = b.dataset.layout;
+        if (state.layout === 'R' && ![1, 2, 3, 4].includes(state.cylinders)) {
+          state.rotors = 2;
+        }
+        applyConfig();
+      });
+    });
+
+    throttleSlider.addEventListener('input', e => {
+      const v = Number(e.target.value);
+      state.throttle = v / 100;
+      throttleValue.textContent = `${v}%`;
+    });
+
+    volumeSlider.addEventListener('input', e => {
+      const v = Number(e.target.value);
+      state.volume = v / 100;
+      volumeValue.textContent = `${v}%`;
+    });
+
+    const startPedal = e => {
+      e.preventDefault();
+      initAudio();
+      if (!state.running) toggleIgnition();
+      state.pedalDown = true;
+      gasPedalBtn.classList.add('active');
+    };
+    const endPedal = () => {
+      state.pedalDown = false;
+      gasPedalBtn.classList.remove('active');
+    };
+
+    gasPedalBtn.addEventListener('mousedown', startPedal);
+    gasPedalBtn.addEventListener('touchstart', startPedal, { passive: false });
+    window.addEventListener('mouseup', endPedal);
+    window.addEventListener('touchend', endPedal);
+
+    window.addEventListener('keydown', e => {
+      if (e.code === 'Space' && !e.repeat) startPedal(e);
+    });
+    window.addEventListener('keyup', e => {
+      if (e.code === 'Space') endPedal();
+    });
+
+    // =========================================================================
+    // 3D Projection Math (Fixed Elevated 3/4 Side-Top View)
+    // =========================================================================
+    let viewW = 1, viewH = 1, dpr = 1;
+    function resize() {
+      const rect = canvas.parentElement.getBoundingClientRect();
+      dpr = window.devicePixelRatio || 1;
+      viewW = Math.max(300, rect.width);
+      viewH = Math.max(240, rect.height);
+      canvas.width = Math.floor(viewW * dpr);
+      canvas.height = Math.floor(viewH * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    window.addEventListener('resize', resize);
+
+    // Fixed camera angles: side yaw + elevated pitch
+    const CAM_YAW   = -0.58; // ~-33 deg from side
+    const CAM_PITCH =  0.50; // ~29 deg elevated from top
+    const cosY = Math.cos(CAM_YAW), sinY = Math.sin(CAM_YAW);
+    const cosP = Math.cos(CAM_PITCH), sinP = Math.sin(CAM_PITCH);
+
+    function project(x, y, z, scale) {
+      // Rotate around Y axis (yaw)
+      const rx = x * cosY + z * sinY;
+      const rz = -x * sinY + z * cosY;
+      // Rotate around X axis (pitch)
+      const ry = y * cosP - rz * sinP;
+      const depth = y * sinP + rz * cosP;
+      // Subtle perspective
+      const persp = 900 / (900 + depth * 0.65);
+      return {
+        x: viewW * 0.5 + rx * scale * persp,
+        y: viewH * 0.54 - ry * scale * persp,
+        z: depth
+      };
+    }
+
+    // Draw a 3D oriented cylinder (for pistons, liners, crankshaft journals)
+    function draw3DCylinder(p0, p1, radius, topColor, sideColor, strokeColor, alpha = 1) {
+      const dx = p1.x - p0.x, dy = p1.y - p0.y;
+      const len = Math.hypot(dx, dy) || 1;
+      const nx = -dy / len, ny = dx / len;
+      const r = radius;
+
+      ctx.save();
+      ctx.globalAlpha = alpha;
+
+      // Side body quad
+      ctx.beginPath();
+      ctx.moveTo(p0.x + nx * r, p0.y + ny * r);
+      ctx.lineTo(p1.x + nx * r, p1.y + ny * r);
+      ctx.lineTo(p1.x - nx * r, p1.y - ny * r);
+      ctx.lineTo(p0.x - nx * r, p0.y - ny * r);
+      ctx.closePath();
+      ctx.fillStyle = sideColor;
+      ctx.fill();
+      if (strokeColor) {
+        ctx.strokeStyle = strokeColor;
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      }
+
+      // Bottom cap
+      ctx.beginPath();
+      ctx.ellipse(p0.x, p0.y, r, r * 0.52, Math.atan2(dy, dx) + Math.PI / 2, 0, Math.PI * 2);
+      ctx.fillStyle = sideColor;
+      ctx.fill();
+
+      // Top cap
+      ctx.beginPath();
+      ctx.ellipse(p1.x, p1.y, r, r * 0.52, Math.atan2(dy, dx) + Math.PI / 2, 0, Math.PI * 2);
+      ctx.fillStyle = topColor;
+      ctx.fill();
+      if (strokeColor) {
+        ctx.strokeStyle = strokeColor;
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+      }
+
+      ctx.restore();
+    }
+
+    // Draw a 3D engine block box (base)
+    function drawBlockBox(halfX, yMin, yMax, halfZ, scale) {
+      const c = [
+        project(-halfX, yMin, -halfZ, scale),
+        project( halfX, yMin, -halfZ, scale),
+        project( halfX, yMin,  halfZ, scale),
+        project(-halfX, yMin,  halfZ, scale),
+        project(-halfX, yMax, -halfZ, scale),
+        project( halfX, yMax, -halfZ, scale),
+        project( halfX, yMax,  halfZ, scale),
+        project(-halfX, yMax,  halfZ, scale)
+      ];
+      const poly = (pts, fill, stroke) => {
+        ctx.beginPath();
+        ctx.moveTo(pts[0].x, pts[0].y);
+        for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
+        ctx.closePath();
+        ctx.fillStyle = fill;
+        ctx.fill();
+        ctx.strokeStyle = stroke;
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      };
+      // Subtle translucent dark metal crankcase
+      poly([c[0], c[1], c[2], c[3]], 'rgba(15, 23, 42, 0.72)', 'rgba(71, 85, 105, 0.35)');
+      poly([c[0], c[1], c[5], c[4]], 'rgba(30, 41, 59, 0.45)', 'rgba(100, 116, 139, 0.35)');
+      poly([c[1], c[2], c[6], c[5]], 'rgba(15, 23, 42, 0.50)', 'rgba(100, 116, 139, 0.35)');
+      poly([c[3], c[2], c[6], c[7]], 'rgba(30, 41, 59, 0.38)', 'rgba(100, 116, 139, 0.35)');
+      poly([c[0], c[3], c[7], c[4]], 'rgba(51, 65, 85, 0.36)', 'rgba(100, 116, 139, 0.35)');
+      poly([c[4], c[5], c[6], c[7]], 'rgba(30, 41, 59, 0.22)', 'rgba(148, 163, 184, 0.28)');
+    }
+
+    // =========================================================================
+    // Render 3D Engine Scene
+    // =========================================================================
+    function renderEngine3D() {
+      ctx.clearRect(0, 0, viewW, viewH);
+
+      // Subtle floor shadow under engine
+      const shadowGrad = ctx.createRadialGradient(
+        viewW * 0.5, viewH * 0.67, 10,
+        viewW * 0.5, viewH * 0.67, Math.min(viewW, viewH) * 0.42
+      );
+      shadowGrad.addColorStop(0, 'rgba(0, 0, 0, 0.65)');
+      shadowGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = shadowGrad;
+      ctx.fillRect(0, 0, viewW, viewH);
+
+      const n = state.cylinders;
+      const layout = state.layout;
+      const isRedline = state.rpm >= state.redline;
+
+      // Determine bank count & bank angles around the Z axis
+      let banks = [0];
+      if (layout === 'V') banks = [-0.62, 0.62];         // ~70 deg V
+      else if (layout === 'W') banks = [-0.82, 0, 0.82]; // 3-bank W
+      else if (layout === 'E') banks = [-1.42, 1.42];    // Flat / Boxer
+
+      const perBank = Math.ceil(n / banks.length);
+      const spacing = n >= 12 ? 34 : n >= 8 ? 42 : 48;
+      const lengthZ = (perBank - 1) * spacing;
+      const scale = Math.min(viewW / (lengthZ + 290), viewH / 290) * 1.18;
+
+      // Crankcase base box
+      const blockHalfX = layout === 'E' ? 92 : layout === 'W' ? 76 : layout === 'V' ? 66 : 42;
+      drawBlockBox(blockHalfX, -38, 12, lengthZ * 0.5 + 34, scale);
+
+      // Draw Crankshaft along Z axis
+      const crankStart = project(0, -14, -lengthZ * 0.5 - 38, scale);
+      const crankEnd   = project(0, -14,  lengthZ * 0.5 + 38, scale);
+      ctx.beginPath();
+      ctx.moveTo(crankStart.x, crankStart.y);
+      ctx.lineTo(crankEnd.x, crankEnd.y);
+      ctx.strokeStyle = '#94a3b8';
+      ctx.lineWidth = 10 * scale;
+      ctx.lineCap = 'round';
+      ctx.stroke();
+
+      // Build list of cylinder parts to depth-sort back-to-front
+      const items = [];
+      let cylIdx = 0;
+
+      for (let b = 0; b < banks.length; b++) {
+        const angle = banks[b];
+        const dirX = Math.sin(angle);
+        const dirY = Math.cos(angle);
+
+        for (let k = 0; k < perBank && cylIdx < n; k++, cylIdx++) {
+          const zBase = (k - (perBank - 1) / 2) * spacing + (b % 2 === 1 ? 6 : 0);
+          const phase = state.crankAngle + (cylIdx * Math.PI * 2) / n;
+
+          // Crank pin offset
+          const crankR = 16;
+          const pinX = Math.sin(phase) * crankR;
+          const pinY = -14 + Math.cos(phase) * crankR;
+
+          // Piston travel along bank axis
+          const stroke = Math.cos(phase - angle);
+          const distBase = 56;
+          const distPiston = distBase + stroke * 18;
+          const distTop = 94;
+
+          const pCenter = project(dirX * distPiston, -14 + dirY * distPiston, zBase, scale);
+          items.push({
+            depth: pCenter.z,
+            dirX, dirY, zBase, pinX, pinY,
+            distBase, distPiston, distTop, stroke
+          });
+        }
+      }
+
+      // Sort farthest first
+      items.sort((a, b) => a.depth - b.depth);
+
+      // Draw each cylinder assembly in 3D order
+      for (const it of items) {
+        const { dirX, dirY, zBase, pinX, pinY, distPiston, distTop, stroke } = it;
+
+        // 1. Connecting rod (from crank pin to piston bottom)
+        const pPin = project(pinX, pinY, zBase, scale);
+        const pBot = project(dirX * (distPiston - 8), -14 + dirY * (distPiston - 8), zBase, scale);
+        ctx.beginPath();
+        ctx.moveTo(pPin.x, pPin.y);
+        ctx.lineTo(pBot.x, pBot.y);
+        ctx.strokeStyle = '#cbd5e1';
+        ctx.lineWidth = Math.max(3, 5.5 * scale);
+        ctx.lineCap = 'round';
+        ctx.stroke();
+
+        // 2. Piston 3D body
+        const pP0 = project(dirX * (distPiston - 12), -14 + dirY * (distPiston - 12), zBase, scale);
+        const pP1 = project(dirX * (distPiston + 10), -14 + dirY * (distPiston + 10), zBase, scale);
+        draw3DCylinder(
+          pP0, pP1, 14 * scale,
+          '#e2e8f0', '#94a3b8', '#334155', 1
+        );
+
+        // 3. Combustion flash at Top Dead Center
+        const flash = state.running ? Math.pow(Math.max(0, stroke), 7) : 0;
+        if (flash > 0.08) {
+          const pFlash = project(dirX * (distPiston + 13), -14 + dirY * (distPiston + 13), zBase, scale);
+          const fGrad = ctx.createRadialGradient(pFlash.x, pFlash.y, 1, pFlash.x, pFlash.y, 20 * scale);
+          fGrad.addColorStop(0, `rgba(255, 220, 90, ${flash * 0.95})`);
+          fGrad.addColorStop(0.55, `rgba(239, 68, 68, ${flash * 0.55})`);
+          fGrad.addColorStop(1, 'rgba(239, 68, 68, 0)');
+          ctx.fillStyle = fGrad;
+          ctx.beginPath();
+          ctx.arc(pFlash.x, pFlash.y, 20 * scale, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // 4. Translucent Cylinder Liner (glass cutaway so piston is clearly visible)
+        const pL0 = project(dirX * 30, -14 + dirY * 30, zBase, scale);
+        const pL1 = project(dirX * distTop, -14 + dirY * distTop, zBase, scale);
+        draw3DCylinder(
+          pL0, pL1, 16.5 * scale,
+          isRedline ? 'rgba(239, 68, 68, 0.25)' : 'rgba(148, 163, 184, 0.14)',
+          'rgba(30, 41, 59, 0.28)',
+          isRedline ? 'rgba(248, 113, 113, 0.7)' : 'rgba(148, 163, 184, 0.42)',
+          0.9
+        );
+      }
+
+      // Front flywheel disc
+      const fw = project(0, -14, lengthZ * 0.5 + 34, scale);
+      ctx.beginPath();
+      ctx.ellipse(fw.x, fw.y, 22 * scale, 32 * scale, -0.18, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(51, 65, 85, 0.85)';
+      ctx.fill();
+      ctx.strokeStyle = '#94a3b8';
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+
+      // Rotating bolt dot on flywheel
+      const bx = fw.x + Math.cos(state.crankAngle) * 14 * scale;
+      const by = fw.y + Math.sin(state.crankAngle) * 20 * scale;
+      ctx.beginPath();
+      ctx.arc(bx, by, Math.max(2, 3.5 * scale), 0, Math.PI * 2);
+      ctx.fillStyle = '#ef4444';
+      ctx.fill();
+    }
+
+    // =========================================================================
+    // Main Simulation Loop
+    // =========================================================================
+    // Render 3D Engine Scene (Piston & Wankel Rotary Cutaways)
+    // =========================================================================
+    function drawRotaryHousing3D(zCenter, rotorPhase, isRedline, scale) {
+      const steps = 42;
+      const e = 8.5;
+      const R = 36;
+      const ptsFront = [];
+      const ptsBack = [];
+
+      for (let i = 0; i <= steps; i++) {
+        const t = (i / steps) * Math.PI * 2;
+        const x = (R + e * Math.cos(3 * t)) * Math.cos(t);
+        const y = -12 + (R + e * Math.cos(3 * t)) * Math.sin(t);
+        ptsFront.push(project(x, y, zCenter + 13, scale));
+        ptsBack.push(project(x, y, zCenter - 13, scale));
+      }
+
+      // Extruded housing shell
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(ptsBack[0].x, ptsBack[0].y);
+      for (let i = 1; i < ptsBack.length; i++) ctx.lineTo(ptsBack[i].x, ptsBack[i].y);
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(30, 41, 59, 0.55)';
+      ctx.fill();
+      ctx.strokeStyle = isRedline ? 'rgba(248, 113, 113, 0.65)' : 'rgba(148, 163, 184, 0.45)';
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+
+      // Front epitrochoid cutaway outline
+      ctx.beginPath();
+      ctx.moveTo(ptsFront[0].x, ptsFront[0].y);
+      for (let i = 1; i < ptsFront.length; i++) ctx.lineTo(ptsFront[i].x, ptsFront[i].y);
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.48)';
+      ctx.fill();
+      ctx.strokeStyle = isRedline ? '#f87171' : '#94a3b8';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      // Intake (left/top) & Exhaust (right) port markers
+      const intakePt = project(-43, 8, zCenter + 13, scale);
+      const exhaustPt = project(43, -4, zCenter + 13, scale);
+      ctx.fillStyle = '#38bdf8';
+      ctx.beginPath(); ctx.arc(intakePt.x, intakePt.y, 4.2 * scale, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#fb923c';
+      ctx.beginPath(); ctx.arc(exhaustPt.x, exhaustPt.y, 4.8 * scale, 0, Math.PI * 2); ctx.fill();
+
+      // Triangular rotor orbiting eccentric shaft
+      const ox = Math.cos(rotorPhase) * 7.5;
+      const oy = -12 + Math.sin(rotorPhase) * 7.5;
+      const rotAngle = rotorPhase / 3;
+      const apexes = [];
+      for (let a = 0; a < 3; a++) {
+        const ang = rotAngle + (a * Math.PI * 2) / 3;
+        const ax = ox + Math.cos(ang) * 26;
+        const ay = oy + Math.sin(ang) * 26;
+        apexes.push(project(ax, ay, zCenter + 13, scale));
+      }
+
+      ctx.beginPath();
+      ctx.moveTo(apexes[0].x, apexes[0].y);
+      ctx.lineTo(apexes[1].x, apexes[1].y);
+      ctx.lineTo(apexes[2].x, apexes[2].y);
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(203, 213, 225, 0.86)';
+      ctx.fill();
+      ctx.strokeStyle = '#ef4444';
+      ctx.lineWidth = 2.2;
+      ctx.stroke();
+
+      // Spark/combustion flash near exhaust side
+      if (state.running) {
+        const flash = 0.4 + 0.6 * Math.pow(Math.max(0, Math.cos(rotorPhase)), 4);
+        const fPt = project(24, -10, zCenter + 13, scale);
+        const grad = ctx.createRadialGradient(fPt.x, fPt.y, 1, fPt.x, fPt.y, 16 * scale);
+        grad.addColorStop(0, `rgba(254, 240, 138, ${flash})`);
+        grad.addColorStop(1, 'rgba(239, 68, 68, 0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath(); ctx.arc(fPt.x, fPt.y, 16 * scale, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    function drawExhaustHeader(sideSign, zList, yBase, scale) {
+      if (!zList.length) return;
+      const xStart = sideSign * 78;
+      const collector = project(sideSign * 112, yBase - 18, (zList[0] + zList[zList.length - 1]) * 0.5, scale);
+
+      ctx.save();
+      ctx.strokeStyle = 'rgba(234, 88, 12, 0.58)';
+      ctx.lineWidth = Math.max(3, 5.2 * scale);
+      ctx.lineCap = 'round';
+      for (const z of zList) {
+        const p0 = project(xStart, yBase + 16, z, scale);
+        const p1 = project(sideSign * 102, yBase + 4, z * 0.82, scale);
+        ctx.beginPath();
+        ctx.moveTo(p0.x, p0.y);
+        ctx.lineTo(p1.x, p1.y);
+        ctx.lineTo(collector.x, collector.y);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    function renderEngine3D() {
+      ctx.clearRect(0, 0, viewW, viewH);
+
+      // Subtle floor shadow under engine
+      const shadowGrad = ctx.createRadialGradient(
+        viewW * 0.5, viewH * 0.67, 10,
+        viewW * 0.5, viewH * 0.67, Math.min(viewW, viewH) * 0.44
+      );
+      shadowGrad.addColorStop(0, 'rgba(0, 0, 0, 0.68)');
+      shadowGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = shadowGrad;
+      ctx.fillRect(0, 0, viewW, viewH);
+
+      const layout = state.layout;
+      const isRedline = state.rpm >= state.redline;
+
+      // Rotary Wankel 3D cutaway mode
+      if (layout === 'R') {
+        const rotors = state.rotors;
+        const spacing = 58;
+        const lengthZ = (rotors - 1) * spacing;
+        const scale = Math.min(viewW / (lengthZ + 270), viewH / 250) * 1.18;
+
+        drawBlockBox(54, -48, 26, lengthZ * 0.5 + 34, scale);
+
+        const shaftStart = project(0, -12, -lengthZ * 0.5 - 42, scale);
+        const shaftEnd   = project(0, -12,  lengthZ * 0.5 + 42, scale);
+        ctx.beginPath();
+        ctx.moveTo(shaftStart.x, shaftStart.y);
+        ctx.lineTo(shaftEnd.x, shaftEnd.y);
+        ctx.strokeStyle = '#cbd5e1';
+        ctx.lineWidth = Math.max(4, 9 * scale);
+        ctx.stroke();
+
+        const zPositions = [];
+        for (let r = 0; r < rotors; r++) {
+          const z = (r - (rotors - 1) / 2) * spacing;
+          zPositions.push(z);
+          const phase = state.crankAngle + (r * Math.PI * 2) / Math.max(1, rotors);
+          drawRotaryHousing3D(z, phase, isRedline, scale);
+        }
+        drawExhaustHeader(1, zPositions, -12, scale);
+        return;
+      }
+
+      const n = state.cylinders;
+
+      // Determine bank count & bank angles around the Z axis
+      let banks = [0];
+      if (layout === 'V') banks = [-0.62, 0.62];         // ~70 deg V
+      else if (layout === 'W') banks = [-0.84, 0, 0.84]; // 3-bank W
+      else if (layout === 'E') banks = [-1.42, 1.42];    // Boxer / Opposed / E-layout
+
+      const perBank = Math.max(1, Math.ceil(n / banks.length));
+      const spacing = n >= 16 ? 26 : n >= 12 ? 32 : n >= 8 ? 39 : 48;
+      const lengthZ = (perBank - 1) * spacing;
+      const scale = Math.min(viewW / (lengthZ + 300), viewH / 295) * 1.15;
+
+      // Crankcase base box
+      const blockHalfX = layout === 'E' ? 96 : layout === 'W' ? 80 : layout === 'V' ? 68 : 44;
+      drawBlockBox(blockHalfX, -38, 12, lengthZ * 0.5 + 34, scale);
+
+      // Draw Crankshaft along Z axis
+      const crankStart = project(0, -14, -lengthZ * 0.5 - 38, scale);
+      const crankEnd   = project(0, -14,  lengthZ * 0.5 + 38, scale);
+      ctx.beginPath();
+      ctx.moveTo(crankStart.x, crankStart.y);
+      ctx.lineTo(crankEnd.x, crankEnd.y);
+      ctx.strokeStyle = '#94a3b8';
+      ctx.lineWidth = Math.max(4, 10 * scale);
+      ctx.lineCap = 'round';
+      ctx.stroke();
+
+      // Build list of cylinder parts to depth-sort back-to-front
+      const items = [];
+      const bankZ = [[], []];
+      let cylIdx = 0;
+
+      for (let b = 0; b < banks.length; b++) {
+        const angle = banks[b];
+        const dirX = Math.sin(angle);
+        const dirY = Math.cos(angle);
+
+        for (let k = 0; k < perBank && cylIdx < n; k++, cylIdx++) {
+          const zBase = (k - (perBank - 1) / 2) * spacing + (b % 2 === 1 ? 5 : 0);
+          if (b === 0) bankZ[0].push(zBase);
+          else bankZ[1].push(zBase);
+
+          const phase = state.crankAngle + (cylIdx * Math.PI * 2) / n;
+
+          // Crank pin throw offset
+          const crankR = 16;
+          const pinX = Math.sin(phase) * crankR;
+          const pinY = -14 + Math.cos(phase) * crankR;
+
+          // Piston travel along bank axis
+          const stroke = Math.cos(phase - angle);
+          const distBase = 56;
+          const distPiston = distBase + stroke * 18;
+          const distTop = 94;
+
+          const pCenter = project(dirX * distPiston, -14 + dirY * distPiston, zBase, scale);
+          items.push({
+            depth: pCenter.z,
+            dirX, dirY, zBase, pinX, pinY,
+            distBase, distPiston, distTop, stroke
+          });
+        }
+      }
+
+      // Exhaust headers & valve-cover accents
+      drawExhaustHeader(-1, bankZ[0], 18, scale);
+      if (banks.length > 1) drawExhaustHeader(1, bankZ[1], 18, scale);
+
+      // Sort farthest first
+      items.sort((a, b) => a.depth - b.depth);
+
+      // Draw each cylinder assembly in 3D order
+      for (const it of items) {
+        const { dirX, dirY, zBase, pinX, pinY, distPiston, distTop, stroke } = it;
+
+        // 1. Connecting rod + crank throw journal
+        const pJournal = project(0, -14, zBase, scale);
+        const pPin = project(pinX, pinY, zBase, scale);
+        const pBot = project(dirX * (distPiston - 8), -14 + dirY * (distPiston - 8), zBase, scale);
+
+        ctx.beginPath();
+        ctx.moveTo(pJournal.x, pJournal.y);
+        ctx.lineTo(pPin.x, pPin.y);
+        ctx.strokeStyle = '#64748b';
+        ctx.lineWidth = Math.max(3, 6.5 * scale);
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(pPin.x, pPin.y);
+        ctx.lineTo(pBot.x, pBot.y);
+        ctx.strokeStyle = '#cbd5e1';
+        ctx.lineWidth = Math.max(3, 5.5 * scale);
+        ctx.lineCap = 'round';
+        ctx.stroke();
+
+        // 2. Domed Piston 3D body
+        const pP0 = project(dirX * (distPiston - 12), -14 + dirY * (distPiston - 12), zBase, scale);
+        const pP1 = project(dirX * (distPiston + 10), -14 + dirY * (distPiston + 10), zBase, scale);
+        draw3DCylinder(
+          pP0, pP1, 14 * scale,
+          '#f1f5f9', '#94a3b8', '#334155', 1
+        );
+
+        // 3. Spark / Combustion flash at Top Dead Center
+        const flash = state.running ? Math.pow(Math.max(0, stroke), 7) : 0;
+        if (flash > 0.08) {
+          const pFlash = project(dirX * (distPiston + 13), -14 + dirY * (distPiston + 13), zBase, scale);
+          const fGrad = ctx.createRadialGradient(pFlash.x, pFlash.y, 1, pFlash.x, pFlash.y, 20 * scale);
+          fGrad.addColorStop(0, `rgba(255, 220, 90, ${flash * 0.95})`);
+          fGrad.addColorStop(0.55, `rgba(239, 68, 68, ${flash * 0.55})`);
+          fGrad.addColorStop(1, 'rgba(239, 68, 68, 0)');
+          ctx.fillStyle = fGrad;
+          ctx.beginPath();
+          ctx.arc(pFlash.x, pFlash.y, 20 * scale, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // 4. Translucent Cylinder Sleeve + Valve Cover cap
+        const pL0 = project(dirX * 30, -14 + dirY * 30, zBase, scale);
+        const pL1 = project(dirX * distTop, -14 + dirY * distTop, zBase, scale);
+        draw3DCylinder(
+          pL0, pL1, 16.5 * scale,
+          isRedline ? 'rgba(239, 68, 68, 0.25)' : 'rgba(148, 163, 184, 0.14)',
+          'rgba(30, 41, 59, 0.28)',
+          isRedline ? 'rgba(248, 113, 113, 0.7)' : 'rgba(148, 163, 184, 0.42)',
+          0.9
+        );
+
+        const pCap = project(dirX * (distTop + 4), -14 + dirY * (distTop + 4), zBase, scale);
+        ctx.beginPath();
+        ctx.arc(pCap.x, pCap.y, Math.max(2.5, 4.5 * scale), 0, Math.PI * 2);
+        ctx.fillStyle = isRedline ? '#ef4444' : '#38bdf8';
+        ctx.fill();
+      }
+
+      // Front flywheel disc
+      const fw = project(0, -14, lengthZ * 0.5 + 34, scale);
+      ctx.beginPath();
+      ctx.ellipse(fw.x, fw.y, 22 * scale, 32 * scale, -0.18, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(51, 65, 85, 0.85)';
+      ctx.fill();
+      ctx.strokeStyle = '#94a3b8';
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+
+      // Rotating bolt dot on flywheel
+      const bx = fw.x + Math.cos(state.crankAngle) * 14 * scale;
+      const by = fw.y + Math.sin(state.crankAngle) * 20 * scale;
+      ctx.beginPath();
+      ctx.arc(bx, by, Math.max(2, 3.5 * scale), 0, Math.PI * 2);
+      ctx.fillStyle = '#ef4444';
+      ctx.fill();
+    }
+
+    // =========================================================================
+    // Main Simulation Loop
+    // =========================================================================
+    function loop(now) {
+      const dt = Math.min(0.05, (now - state.lastTime) / 1000);
+      state.lastTime = now;
+      state.prevRpm = state.rpm;
+
+      const activeThrottle = state.pedalDown ? 1 : state.throttle;
+
+      if (state.running) {
+        state.targetRpm = state.idleRpm + activeThrottle * (state.maxRpm - state.idleRpm);
+        if (state.rpm >= state.maxRpm - 180 && activeThrottle > 0.85) {
+          state.rpm -= 330 * (Math.random() * 0.6 + 0.7);
+          triggerExhaustPop(0.32);
+        } else {
+          const speed = activeThrottle > 0.05 ? 4.6 : 2.8;
+          state.rpm += (state.targetRpm - state.rpm) * Math.min(1, dt * speed);
+        }
+      } else {
+        state.rpm = Math.max(0, state.rpm - dt * 2900);
+      }
+
+      const revPerSec = state.rpm / 60;
+      state.crankAngle += revPerSec * Math.PI * 2 * dt * 0.24;
+
+      const isRotary = state.layout === 'R';
+      const firingHz = isRotary
+        ? revPerSec * state.rotors * 1.5
+        : revPerSec * (state.cylinders / 2);
+
+      // Update UI Readouts
+      rpmReadout.textContent = Math.round(state.rpm).toLocaleString('en-US');
+      rpmBar.style.width = `${Math.min(100, (state.rpm / state.maxRpm) * 100)}%`;
+
+      if (state.running && state.rpm >= state.redline) {
+        rpmReadout.classList.add('redline-pulse');
+      } else {
+        rpmReadout.classList.remove('redline-pulse');
+      }
+
+      updateAudio(firingHz, activeThrottle, dt);
+      renderEngine3D();
+
+      requestAnimationFrame(loop);
+    }
+
+    window.addEventListener('load', () => {
+      applyConfig();
+      resize();
+      requestAnimationFrame(loop);
+    });
+  </script>
+</body>
+</html>
